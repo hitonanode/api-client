@@ -2,9 +2,10 @@
 import time
 import unittest
 
+import bs4
 import requests
 
-from onlinejudge.service.atcoder import AtCoderContest, AtCoderProblem, AtCoderProblemDetailedData, AtCoderService, AtCoderSubmission
+from onlinejudge.service.atcoder import AtCoderContest, AtCoderProblem, AtCoderProblemData, AtCoderProblemDetailedData, AtCoderService, AtCoderSubmission
 from onlinejudge.type import TestCase
 
 
@@ -248,6 +249,35 @@ class AtCoderSubmissionTest(unittest.TestCase):
 
 
 class AtCoderProblemDataTest(unittest.TestCase):
+    def test_from_table_row_with_iec_memory_limit_units(self):
+        html = '''
+<tr>
+    <td>A</td>
+    <td><a href="/contests/abc001/tasks/abc001_a">Problem A</a></td>
+    <td>2 sec</td>
+    <td>1 GiB</td>
+</tr>
+'''
+        tr = bs4.BeautifulSoup(html, 'html.parser').find('tr')
+        resp = requests.Response()
+        resp._content = b''
+        data = AtCoderProblemData._from_table_row(tr, session=None, response=resp, timestamp=None)
+
+        self.assertEqual(data.memory_limit_byte, 1024 * 1024 * 1024)
+
+    def test_from_html_with_iec_memory_limit_units(self):
+        html = b'''
+<html>
+<body>
+<span class="h2">A - Problem A</span>
+<p>Time Limit: 2 sec / Memory Limit: 1024 MiB</p>
+</body>
+</html>
+'''
+        data = AtCoderProblemData._from_html(html, problem=AtCoderProblem.from_url('https://atcoder.jp/contests/abc001/tasks/abc001_a'))
+
+        self.assertEqual(data.memory_limit_byte, 1024 * 1024 * 1024)
+
     def test_from_html_very_old(self):
         url = 'https://atcoder.jp/contests/utpc2011/tasks/utpc2011_1'
         time.sleep(0.5)

@@ -528,6 +528,28 @@ class AtCoderProblemData(ProblemData):
         return self._timestamp
 
     @classmethod
+    def _parse_memory_limit(cls, s: str) -> int:
+        s = s.strip()
+        parsed = re.match(r'^([0-9.]+) (KB|MB|GB|KiB|MiB|GiB)', s)
+        assert parsed
+
+        value = float(parsed.group(1))
+        unit = parsed.group(2)
+        if unit == 'KB':
+            return int(value * 1000)
+        if unit == 'MB':
+            return int(value * 1000 * 1000)
+        if unit == 'GB':
+            return int(value * 1000 * 1000 * 1000)
+        if unit == 'KiB':
+            return int(value * 1024)
+        if unit == 'MiB':
+            return int(value * 1024 * 1024)
+        if unit == 'GiB':
+            return int(value * 1024 * 1024 * 1024)
+        assert False
+
+    @classmethod
     def _from_table_row(cls, tr: bs4.Tag, *, session: requests.Session, response: requests.Response, timestamp: datetime.datetime) -> 'AtCoderProblemData':
         tds = tr.find_all('td')
         assert 4 <= len(tds) <= 5
@@ -542,12 +564,7 @@ class AtCoderProblemData(ProblemData):
             time_limit_msec = int(float(utils.remove_suffix(tds[2].text, ' sec')) * 1000)
         else:
             assert False
-        if tds[3].text.endswith(' KB'):
-            memory_limit_byte = int(float(utils.remove_suffix(tds[3].text, ' KB')) * 1000)
-        elif tds[3].text.endswith(' MB'):
-            memory_limit_byte = int(float(utils.remove_suffix(tds[3].text, ' MB')) * 1000 * 1000)  # TODO: confirm this is MB truly, not MiB
-        else:
-            assert False
+        memory_limit_byte = cls._parse_memory_limit(tds[3].text)
         if len(tds) == 5:
             assert tds[4].text.strip() in ('', 'Submit', '提出')
 
@@ -583,17 +600,13 @@ class AtCoderProblemData(ProblemData):
             assert False
 
         # When login as the admin, a link is added after memory limit. See https://github.com/online-judge-tools/api-client/issues/90
-        parsed_memory_limit = re.search(r'^(メモリ制限|Memory Limit): ([0-9.]+) (KB|MB)', memory_limit)
-        assert parsed_memory_limit
-
-        memory_limit_value = parsed_memory_limit.group(2)
-        memory_limit_unit = parsed_memory_limit.group(3)
-        if memory_limit_unit == 'KB':
-            memory_limit_byte = int(float(memory_limit_value) * 1000)
-        elif memory_limit_unit == 'MB':
-            memory_limit_byte = int(float(memory_limit_value) * 1000 * 1000)
+        memory_limit_prefixes = ('メモリ制限: ', 'Memory Limit: ')
+        for memory_limit_prefix in memory_limit_prefixes:
+            if memory_limit.startswith(memory_limit_prefix):
+                break
         else:
             assert False
+        memory_limit_byte = cls._parse_memory_limit(utils.remove_prefix(memory_limit, memory_limit_prefix))
 
         return AtCoderProblemData(
             alphabet=alphabet,
